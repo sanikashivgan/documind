@@ -105,6 +105,10 @@ const INTENTS: Intent[] = [
       "aim", "objective", "goal", "purpose", "accomplish", "achieve",
       "intend", "mission", "target",
     ],
+    activationQuestionTerms: [
+      "aim", "objective", "goal", "purpose", "accomplish", "achieve",
+      "intend", "mission", "target", "prototype",
+    ],
     headingTerms: [
       "aim", "objective", "goal", "purpose", "mission", "target",
       "project overview", "scope",
@@ -112,7 +116,7 @@ const INTENTS: Intent[] = [
     contentTerms: [
       "aim", "objective", "goal", "purpose", "designed to", "intended to",
       "created to", "developed to", "aim to", "seek to", "focus on",
-      "accomplish", "achieve", "enable",
+      "accomplish", "achieve", "enable", "detect", "provide",
     ],
   },
   {
@@ -120,6 +124,32 @@ const INTENTS: Intent[] = [
     questionTerms: ["component", "components", "hardware", "device", "devices", "module", "modules"],
     headingTerms: ["component", "components", "hardware", "device", "devices", "architecture"],
     contentTerms: ["component", "hardware", "sensor", "module", "device"],
+  },
+  {
+    name: "instrument-identification",
+    questionTerms: ["instrument", "instruments"],
+    activationQuestionTerms: ["instrument", "instruments"],
+    headingTerms: ["hardware components"],
+    contentTerms: ["instrument", "sensor", "turbidity sensor"],
+  },
+  {
+    name: "communications",
+    questionTerms: [
+      "radio", "wireless", "communication", "communications", "transmission", "link",
+    ],
+    headingTerms: [
+      "hardware components", "sampling workflow", "network outage handling",
+    ],
+    contentTerms: ["LoRa radio", "radio", "wireless", "transmission", "link"],
+  },
+  {
+    name: "sampling-frequency",
+    questionTerms: ["often", "frequency", "interval", "sampling"],
+    activationQuestionTerms: ["often", "frequency", "interval"],
+    headingTerms: ["sampling workflow"],
+    contentTerms: [
+      "every five minutes", "sampling interval", "sampling frequency", "sample",
+    ],
   },
   {
     name: "advantages",
@@ -192,6 +222,41 @@ const INTENTS: Intent[] = [
     ],
     contentTerms: ["series", "parallel"],
     coverageTerms: ["series", "parallel"],
+  },
+  {
+    name: "technology-stack",
+    questionTerms: [
+      "technology",
+      "technologies",
+      "stack",
+      "library",
+      "libraries",
+      "framework",
+      "frameworks",
+      "language",
+      "languages",
+      "dependency",
+      "dependencies",
+    ],
+    headingTerms: [
+      "software technologies",
+      "libraries",
+      "library",
+      "build configuration",
+      "testing",
+      "test strategy",
+      "dependencies",
+      "third-party",
+    ],
+    contentTerms: [
+      "library",
+      "framework",
+      "compiler",
+      "build system",
+      "test framework",
+      "dependency",
+      "package",
+    ],
   },
 ];
 
@@ -369,7 +434,9 @@ function isHeading(line: string) {
     line === line.toLocaleUpperCase() &&
     line.split(/\s+/u).length <= 12;
   const knownTitle = INTENTS.some((intent) =>
-    intent.headingTerms.some((term) => matchesPhrase(line, term)),
+    intent.headingTerms.some(
+      (term) => term.includes(" ") && matchesPhrase(line, term),
+    ),
   );
   const conventionalTitle =
     /^(abstract|introduction|background|literature review|methodology|method|implementation|results|discussion|references|appendix)\b/iu.test(
@@ -716,8 +783,8 @@ function rankPassages(chunks: Chunk[], question: string) {
               (matchedQueryTerms >= minimumKeywordMatches ||
                 hasStrongKeywordEvidence ||
                 hasSensorTopicEvidence ||
-                hasSamplingFrequencyEvidence)) ||
-            hasIntentMatch ||
+                hasSamplingFrequencyEvidence ||
+                (hasIntentMatch && (matchedQueryTerms >= 1 || headingScore > 0)))) ||
             hasQueryEvidence ||
             namedClassDeclared ||
             namedClassMentioned ||

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import DocumentReader from "@/components/documents/DocumentReader";
 import DocumentQuestionSearch from "@/components/documents/DocumentQuestionSearch";
@@ -55,6 +56,8 @@ async function AuthenticatedDocument({
 }: {
   params: PageProps<"/documents/[id]">["params"];
 }) {
+  await connection();
+
   const { id } = await params;
   const supabase = await createClient();
   const {
