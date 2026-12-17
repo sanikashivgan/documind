@@ -8,6 +8,14 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   serverExternalPackages: ["pdf-parse"],
+  async headers() {
+    return [
+      {
+        source: "/auth/confirm",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

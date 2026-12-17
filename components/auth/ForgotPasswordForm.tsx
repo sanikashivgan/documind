@@ -26,7 +26,7 @@ export default function ForgotPasswordForm() {
     }
 
     try {
-      const redirectTo = new URL("/auth/callback", window.location.origin);
+      const redirectTo = new URL("/auth/confirm", window.location.origin);
       redirectTo.searchParams.set("next", "/reset-password");
 
       const { error } = await createClient().auth.resetPasswordForEmail(email, {

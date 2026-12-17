@@ -3,7 +3,7 @@ import DashboardShell from "@/components/dashboard/DashboardShell";
 import WelcomeSection from "@/components/dashboard/WelcomeSection";
 import SummaryCards from "@/components/dashboard/SummaryCards";
 import RecentDocuments from "@/components/dashboard/RecentDocuments";
-import ChatHistoryEmpty from "@/components/dashboard/ChatHistoryEmpty";
+import ChatHistoryPanel from "@/components/dashboard/ChatHistoryPanel";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_DOCUMENT_PAGE_SIZE } from "@/lib/documents/document-list";
 import { redirect } from "next/navigation";
@@ -74,7 +74,7 @@ async function AuthenticatedDashboard() {
           hasMore={(documents?.length ?? 0) < (documentCount ?? 0)}
           error={Boolean(documentsError)}
         />
-        <ChatHistoryEmpty />
+        <ChatHistoryPanel />
       </div>
     </DashboardShell>
   );

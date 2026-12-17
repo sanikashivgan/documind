@@ -10,6 +10,16 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  const { pathname } = request.nextUrl;
+  if (
+    pathname === "/auth/callback" ||
+    pathname.startsWith("/auth/callback/") ||
+    pathname === "/reset-password" ||
+    pathname.startsWith("/reset-password/")
+  ) {
+    return response;
+  }
+
   const supabase = createServerClient(url, publishableKey, {
     cookies: {
       getAll() {

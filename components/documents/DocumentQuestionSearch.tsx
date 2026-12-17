@@ -1,6 +1,8 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 
 type SearchResult = {
   passage: string;
@@ -19,10 +21,25 @@ type AnswerResponse = {
   error?: string;
   answer?: string;
   sources?: Array<{
-    passage: string;
+    passage?: string;
     sectionTitle: string | null;
     pageNumber: number | null;
+    sourceId?: number;
   }>;
+};
+
+type PersistedMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources: unknown;
+  created_at: string;
+};
+
+type MessagesResponse = {
+  conversationId?: string;
+  messages?: PersistedMessage[];
+  error?: string;
 };
 
 type DocumentQuestionSearchProps = {
@@ -32,6 +49,8 @@ type DocumentQuestionSearchProps = {
 export default function DocumentQuestionSearch({
   documentId,
 }: DocumentQuestionSearchProps) {
+  const searchParams = useSearchParams();
+  const conversationIdParam = searchParams.get("conversationId");
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
   const [pendingMode, setPendingMode] = useState<"ai" | "search" | null>(null);
@@ -39,6 +58,52 @@ export default function DocumentQuestionSearch({
   const [answerError, setAnswerError] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [answer, setAnswer] = useState<AnswerResponse | null>(null);
+  const [clientRequestId, setClientRequestId] = useState<string | null>(null);
+  const conversationIdRef = useRef<string | null>(null);
+  const [persistedMessages, setPersistedMessages] = useState<PersistedMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState("");
+
+  useEffect(() => {
+    conversationIdRef.current = conversationIdParam;
+  }, [documentId, conversationIdParam]);
+
+  useEffect(() => {
+    if (!conversationIdParam) return;
+    let cancelled = false;
+    setMessagesLoading(true);
+    setMessagesError("");
+    fetch(`/api/conversations/${encodeURIComponent(conversationIdParam)}/messages`, {
+      credentials: "same-origin",
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Conversation not found");
+        }
+        return (await response.json()) as MessagesResponse;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setPersistedMessages(
+            (data.messages ?? []).slice().sort((a, b) => {
+              const timeA = new Date(a.created_at).getTime();
+              const timeB = new Date(b.created_at).getTime();
+              if (timeA !== timeB) return timeA - timeB;
+              return a.id.localeCompare(b.id);
+            }),
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMessagesError("This conversation couldn't be loaded. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setMessagesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationIdParam]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -107,22 +172,36 @@ export default function DocumentQuestionSearch({
     setAnswer(null);
 
     try {
+      const requestId = clientRequestId ?? crypto.randomUUID();
+      setClientRequestId(requestId);
+
       const response = await fetch(
-        `/api/documents/${encodeURIComponent(documentId)}/answer`,
+        `/api/documents/${encodeURIComponent(documentId)}/messages`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: query }),
+          body: JSON.stringify({
+            question: query,
+            clientRequestId: requestId,
+            ...(conversationIdRef.current ? { conversationId: conversationIdRef.current } : {}),
+          }),
         },
       );
-      const data = (await response.json()) as AnswerResponse;
+      const data = (await response.json()) as AnswerResponse & { conversation?: { id?: string } };
 
       if (!response.ok) {
         setAnswerError(data.error ?? "Could not answer this question. Please try again.");
         return;
       }
 
-      setAnswer(data);
+      if (data.conversation?.id) {
+        conversationIdRef.current = data.conversation.id;
+      }
+      setClientRequestId(null);
+      setAnswer({
+        answer: data.answer,
+        sources: data.sources,
+      });
     } catch {
       setAnswerError("Could not reach the server. Check your connection and try again.");
     } finally {
@@ -162,6 +241,51 @@ export default function DocumentQuestionSearch({
           Uses this document only
         </span>
       </div>
+
+      {messagesLoading ? (
+        <p className="mx-5 mt-5 rounded-lg bg-slate-50 px-3.5 py-3 text-sm text-muted sm:mx-6" role="status" aria-live="polite">
+          Loading conversation messages...
+        </p>
+      ) : null}
+
+      {messagesError ? (
+        <p className="mx-5 mt-5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700 sm:mx-6" role="alert">
+          {messagesError}
+        </p>
+      ) : null}
+
+      {!messagesLoading && !messagesError && persistedMessages.length > 0 ? (
+        <section
+          className="mx-5 mt-5 rounded-xl border border-slate-200 bg-slate-50/40 p-4 sm:mx-6 sm:p-5"
+          aria-labelledby="conversation-messages-heading"
+        >
+          <h3 id="conversation-messages-heading" className="text-sm font-semibold text-slate-900">
+            Conversation messages
+          </h3>
+          {conversationIdParam ? (
+            <p className="mt-1 text-xs text-muted">
+              Active conversation: {conversationIdParam}
+            </p>
+          ) : null}
+          <div className="mt-3 space-y-3">
+            {persistedMessages.map((message) => (
+              <div
+                key={message.id}
+                className={`rounded-lg px-3 py-2 text-sm leading-6 ${
+                  message.role === "user"
+                    ? "bg-white text-slate-800"
+                    : "bg-teal-50/70 text-slate-800"
+                }`}
+              >
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                  {message.role}
+                </p>
+                <p className="whitespace-pre-wrap">{message.content}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <form
         className="flex flex-col gap-2.5 p-5 sm:flex-row sm:p-6"
@@ -248,7 +372,7 @@ export default function DocumentQuestionSearch({
               </h4>
               {answer.sources.map((source, index) => (
                 <blockquote
-                  key={`${index}-${source.passage.slice(0, 40)}`}
+                  key={`${index}-${source.sourceId ?? source.passage?.slice(0, 40) ?? "source"}`}
                   className="rounded-lg border-l-4 border-accent bg-white px-4 py-3"
                 >
                   {source.sectionTitle || source.pageNumber ? (
@@ -258,7 +382,7 @@ export default function DocumentQuestionSearch({
                     </p>
                   ) : null}
                   <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
-                    {source.passage}
+                    {source.passage ?? "Source excerpt unavailable."}
                   </p>
                 </blockquote>
               ))}
